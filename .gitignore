@@ -1,5 +1,8 @@
 # WorkBuddy AI 工作数据
-.workbuddy-ai/
+# 注意：skills/ 是本项目的核心资产，必须纳入版本管理，不要排除
+.workbuddy-ai/memory/
+.workbuddy-ai/tmp/
+.workbuddy-ai/cache/
 
 # OS 生成文件
 .DS_Store
