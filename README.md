@@ -1,72 +1,38 @@
 # 电商运营专家
 
-基于 WorkBuddy AI 的电商每日经营数据诊断与策略优化 Skill。
+把电商后台导出的表格整理成**可对账的经营日报**，再用 WorkBuddy Skill 找出可能的异动原因和下一步验证动作。适合手上已有报表、想弄清「曝光少了、点击差了，还是成交掉了」的商家。项目不登录店铺，不改商品、不调投放。
 
-## 两大能力
+## 先用示例跑一遍
 
-1. **货架电商诊断** — 访客、点击率、转化率、客单价的异动归因，覆盖拼多多、Temu、淘宝天猫、京东
-2. **内容电商诊断** — 短视频（完播/互动/流量池）与直播间（GPM/停留/分钟级掉量）的深度复盘
-
-## 目录结构
-
-```
-电商运营专家/
-├── .workbuddy-ai/skills/ecommerce-ops-expert/   # Skill 主包
-│   ├── SKILL.md                     # 主入口：GMV 拆解、异动阈值、归因闭环、输出格式
-│   ├── references/
-│   │   ├── metrics-dictionary.md    # 指标定义、公式、健康基线、归因速查表
-│   │   ├── shelf-playbook.md        # 货架电商分平台诊断手册
-│   │   ├── content-playbook.md      # 短视频 + 直播间诊断手册
-│   │   └── data-template.md         # 数据输入模板（3 套）
-│   └── product/
-│       └── product-profile.md       # 产品卖点库（需自行填写）
-├── scripts/
-│   ├── ingest.py                    # 导出数据 → 标准化入库 → 生成每日摘要
-│   ├── metric_schema.py             # 列名别名表（接新平台时只改这里）
-│   └── make_sample_data.py          # 生成示例数据
-├── data/
-│   ├── raw/                         # 放后台导出的表格（已 gitignore）
-│   ├── sample/                      # 示例数据（可安全共享）
-│   ├── store/metrics.jsonl          # 历史时序库（已 gitignore）
-│   └── daily/                       # 每日诊断摘要（已 gitignore）
-└── archive/                         # 历史版本存档
-```
-
-## 数据接入（L0：后台导出）
+在独立副本的仓库根目录执行。示例会写入历史库，**不要在已有真实经营数据的副本里试跑**。
 
 ```bash
-# 1. 把拼多多/抖店后台导出的 xlsx 或 csv 丢进 data/raw/
-# 2. 解析入库并生成当日摘要
-python scripts/ingest.py
-
-# 指定日期 / 只重新生成摘要 / 跑示例数据
-python scripts/ingest.py --date 2026-09-07
-python scripts/ingest.py --digest-only
+python -m pip install openpyxl
+python scripts/make_sample_data.py
 python scripts/ingest.py --dir data/sample
+python scripts/ingest.py --date 2026-09-07 --digest-only
 ```
 
-管线会做三件事：
-1. **模糊匹配列名** —— 各平台导出格式不同也能认（别名表在 `scripts/metric_schema.py`，接新平台只改这里）
-2. **自动算三重基准** —— 7 日均值 / 上周同日 / 昨日。这是手动填数做不到的，也是避免"周一误判大涨"的关键
-3. **比率由原始计数重算** —— 不对百分比直接求平均，避免聚合失真；均值型指标（停留、完播）按权重列加权
+最后一条命令生成 `data/daily/2026-09-07_digest.md`。样例是合成的拼多多商品日报和抖店直播数据，不代表真实店铺表现。
 
-输出 `data/daily/YYYY-MM-DD_digest.md`，直接交给 skill 诊断。
+## 用自己的后台导出
 
-> 关于官方 API：拼多多与抖店开放平台都要求企业/个体工商户资质，且**曝光量、CTR、CVR 漏斗、直播分钟级曲线等诊断核心数据基本不对外开放**。
-> 因此 API 只能作为补充（订单明细、推广消耗、长周期历史），不能替代后台导出。详见下方「能力边界」。
+1. 把已授权的 CSV 或 Excel（`.xlsx` / `.xlsm`）放进 `data/raw/`。Excel 只读第一个工作表；请确认表头、币种、单位和日期。一个文件尽量只放同一平台、同一场景和同一统计口径的数据。
+2. 运行 `python scripts/ingest.py`，或限定单个文件：`python scripts/ingest.py --file data/raw/shop.csv`。多日表不要在入库时传 `--date`，否则现有代码会将日期统一成指定值。若只想查看已入库的某天，组合 `--date YYYY-MM-DD --digest-only`。
+3. 核对导入摘要是否识别到对的平台、场景和日期，再把日报和必要的商品背景交给 [WorkBuddy Skill](.workbuddy-ai/skills/ecommerce-ops-expert/SKILL.md)。不用 WorkBuddy 也可以单独运行导入脚本。
 
-## 使用前必做
+## 如何读日报
 
-编辑 `.workbuddy-ai/skills/ecommerce-ops-expert/product/product-profile.md`，
-填写你的产品卖点、工艺特性、目标人群、SKU 矩阵。
-诊断准确度高度依赖这份资料。
+- 导入脚本写 `data/store/metrics.jsonl` 并生成 Markdown 摘要。数据足够时对比近 7 日、上周同日和昨日；只有同口径数据才能直接比较。
+- 比率指标优先由可用的计数重算。缺分母、百分比单位不明、同名商品或分渠道混表时，先对原始报表，别用日报反推缺失字段。
+- 把投放变更、价格、库存、差评和活动当作待验证原因。关联或示例阈值不是因果证据，也不是所有类目通用的标准。
+- 当前数据入口是后台导出，不承诺 API 实时覆盖。真实报表、明细、生成日报和凭据留在本地，勿提交到 GitHub。
 
-## 设计要点
+## 项目入口
 
-- **GMV 拆解先行**：`GMV = 曝光 × CTR × CVR × 客单价`，任何异动先定位漏斗环节
-- **三重对比基准**：7 日均值（主）+ 上周同日（抹平周末效应）+ 昨日（仅参考）
-- **外因必须排查**：付费投放、竞品、大盘、断货、差评 —— 不排除就下结论等于编故事
-- **禁止有害建议**：频繁换主图、频繁改价、激进改排品等操作会伤害权重
-
----
-Maintained with WorkBuddy AI.
+| 要找什么 | 文件 |
+| --- | --- |
+| 导入逻辑与字段别名 | [ingest.py](scripts/ingest.py) · [metric_schema.py](scripts/metric_schema.py) |
+| 指标定义、报表列怎么填 | [指标字典](.workbuddy-ai/skills/ecommerce-ops-expert/references/metrics-dictionary.md) · [数据模板](.workbuddy-ai/skills/ecommerce-ops-expert/references/data-template.md) |
+| 按场景复盘 | [货架电商](.workbuddy-ai/skills/ecommerce-ops-expert/references/shelf-playbook.md) · [短视频与直播](.workbuddy-ai/skills/ecommerce-ops-expert/references/content-playbook.md) |
+| 真实商品的卖点与 SKU | [商品资料模板](.workbuddy-ai/skills/ecommerce-ops-expert/product/product-profile.md) |
